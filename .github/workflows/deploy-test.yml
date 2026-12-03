@@ -1,0 +1,96 @@
+name: Deploy TEST site
+
+# Builds cryp2bus/cryp2bus@develop against the TEST Supabase project and publishes it on
+# GitHub Pages of this repository (github.io URL). PROD (cryp2bus.com) is not touched.
+# A push to develop is picked up by the 10-minute poll below; a manual run forces a build.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch or SHA of cryp2bus/cryp2bus to build'
+        default: develop
+      force:
+        description: 'Build even if this SHA is already deployed'
+        type: boolean
+        default: true
+  repository_dispatch:
+    types: [develop-updated]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-test
+  cancel-in-progress: false
+
+env:
+  SITE_URL: https://cryp2bus.github.io/cryp2bus-test/
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      build: ${{ steps.sha.outputs.build }}
+    steps:
+      - id: sha
+        run: |
+          REF="${{ github.event.inputs.ref || 'develop' }}"
+          SHA=$(git ls-remote https://github.com/cryp2bus/cryp2bus.git "refs/heads/$REF" | cut -f1)
+          [ -n "$SHA" ] || SHA="$REF"
+          LIVE=$(curl -fsS "${SITE_URL}version.txt" 2>/dev/null | head -1 || true)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$LIVE" = "$SHA" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"; echo "TEST already at $SHA"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"; echo "deploying $SHA (live: ${LIVE:-none})"
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: tools
+      - uses: actions/checkout@v6
+        with:
+          repository: cryp2bus/cryp2bus
+          ref: ${{ needs.check.outputs.sha }}
+          path: app
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+        env:
+          VITE_BASE: /cryp2bus-test/
+          VITE_C2B_ENV: test
+          VITE_PROJECT_NAME: cryp2bus
+          VITE_C2B_SUPABASE_URL: ${{ vars.VITE_C2B_SUPABASE_URL }}
+          VITE_C2B_SUPABASE_KEY: ${{ vars.VITE_C2B_SUPABASE_KEY }}
+          VITE_LEADS_WEBHOOK_URL: ${{ vars.VITE_LEADS_WEBHOOK_URL }}
+      - name: Mark as TEST (noindex, robots, no CNAME, version)
+        run: bash tools/scripts/mark-test-build.sh app/dist "${{ needs.check.outputs.sha }}"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
