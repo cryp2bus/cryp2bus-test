@@ -2,10 +2,11 @@ name: Deploy TEST site
 
 # Builds cryp2bus/cryp2bus@develop against the TEST Supabase project and publishes it on
 # GitHub Pages of this repository (github.io URL). PROD (cryp2bus.com) is not touched.
-# A push to develop is picked up by the 10-minute poll below; a manual run forces a build.
+# A push to develop is picked up by the ~10-minute poll below (off-peak minutes; GitHub may delay
+# scheduled runs by several minutes). A manual run (workflow_dispatch) forces a build.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '7,17,27,37,47,57 * * * *'
   workflow_dispatch:
     inputs:
       ref:
