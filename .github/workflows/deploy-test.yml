@@ -95,3 +95,11 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  e2e:
+    needs: [check, deploy]
+    if: needs.check.outputs.build == 'true'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ needs.check.outputs.sha }}
+    secrets: inherit

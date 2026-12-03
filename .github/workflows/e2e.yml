@@ -1,0 +1,63 @@
+name: E2E on TEST
+
+# Runs the Playwright story from cryp2bus/cryp2bus (e2e/) against the TEST site. Called by deploy-test.yml
+# after a real deploy, or by hand. TEST project only; the secret key lives in this repository's secrets.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch or SHA of cryp2bus/cryp2bus with the tests'
+        default: develop
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-test
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Deployed version
+        id: v
+        run: |
+          ref="${{ inputs.ref }}"
+          [ -n "$ref" ] || ref=$(curl -fsS https://cryp2bus.github.io/cryp2bus-test/version.txt | tr -d '[:space:]')
+          echo "sha=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: cryp2bus/cryp2bus
+          ref: ${{ steps.v.outputs.sha }}
+          sparse-checkout: e2e
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Run
+        working-directory: e2e
+        env:
+          C2B_E2E_BASE_URL: https://cryp2bus.github.io/cryp2bus-test
+          C2B_E2E_SUPABASE_URL: ${{ vars.VITE_C2B_SUPABASE_URL }}
+          C2B_E2E_ANON_KEY: ${{ vars.VITE_C2B_SUPABASE_KEY }}
+          C2B_E2E_SERVICE_KEY: ${{ secrets.C2B_E2E_SERVICE_KEY }}
+          C2B_E2E_SHOTS: ${{ github.workspace }}/shots
+        run: mkdir -p "$C2B_E2E_SHOTS" && npx playwright test
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            shots
+          retention-days: 14
