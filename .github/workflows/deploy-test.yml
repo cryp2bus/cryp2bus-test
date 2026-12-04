@@ -80,6 +80,7 @@ jobs:
           VITE_C2B_SUPABASE_URL: ${{ vars.VITE_C2B_SUPABASE_URL }}
           VITE_C2B_SUPABASE_KEY: ${{ vars.VITE_C2B_SUPABASE_KEY }}
           VITE_LEADS_WEBHOOK_URL: ${{ vars.VITE_LEADS_WEBHOOK_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
       - name: Mark as TEST (noindex, robots, no CNAME, version)
         run: bash tools/scripts/mark-test-build.sh app/dist "${{ needs.check.outputs.sha }}"
       - uses: actions/upload-pages-artifact@v5
