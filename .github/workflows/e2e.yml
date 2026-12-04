@@ -43,6 +43,8 @@ jobs:
       - name: Install
         working-directory: e2e
         run: npm ci && npx playwright install --with-deps chromium
+      - name: Install xvfb
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
       - name: Run
         working-directory: e2e
         env:
@@ -51,7 +53,9 @@ jobs:
           C2B_E2E_ANON_KEY: ${{ vars.VITE_C2B_SUPABASE_KEY }}
           C2B_E2E_SERVICE_KEY: ${{ secrets.C2B_E2E_SERVICE_KEY }}
           C2B_E2E_SHOTS: ${{ github.workspace }}/shots
-        run: mkdir -p "$C2B_E2E_SHOTS" && npx playwright test
+        run: |
+          # Headed browser under a virtual display: the real Turnstile widget gives dummy tokens to headless browsers.
+          mkdir -p "$C2B_E2E_SHOTS" && xvfb-run -a npx playwright test --headed
       - if: always()
         uses: actions/upload-artifact@v4
         with:
